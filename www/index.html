@@ -1,11 +1,971 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0">
-    <meta http-equiv="Refresh" content="0; url='https://example.com/'" />
-    <script>window.location.replace("https://example.com/");</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ClariCam</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    :root {
+      --bg-dark: #07080a;
+      --red-shutter: #ff2d46;
+      --red-shutter-glow: rgba(255, 45, 70, 0.5);
+      --glass-bg: rgba(255, 255, 255, 0.12);
+      --glass-border: rgba(255, 255, 255, 0.28);
+      --text-main: #ffffff;
+      --text-muted: rgba(255, 255, 255, 0.72);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Layar Tentang ClariCam saat masuk */
+    #about-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      text-align: center;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255, 45, 70, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 75%, rgba(96, 165, 250, 0.22), transparent 50%),
+        #07080a;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    #about-splash.hidden {
+      opacity: 0;
+      transform: scale(1.04);
+      pointer-events: none;
+    }
+
+    .about-card {
+      max-width: 420px;
+      width: 100%;
+      padding: 32px 24px;
+      border-radius: 28px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      margin-bottom: 18px;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red-shutter);
+      box-shadow: 0 0 10px var(--red-shutter);
+    }
+
+    .about-title {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+
+    .about-desc {
+      font-size: 16px;
+      line-height: 1.55;
+      color: var(--text-main);
+      margin-bottom: 22px;
+    }
+
+    .thanks-box {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      margin-bottom: 24px;
+    }
+
+    .thanks-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .thanks-name {
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+
+    .enter-btn {
+      width: 100%;
+      padding: 14px 20px;
+      border: none;
+      border-radius: 18px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #fff;
+      background: linear-gradient(135deg, #ff2d46, #d91b38);
+      box-shadow: 0 10px 28px var(--red-shutter-glow);
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    .enter-btn:active {
+      transform: scale(0.98);
+      filter: brightness(0.95);
+    }
+
+    /* Aplikasi Kamera Utama */
+    .camera-app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #000;
+    }
+
+    .viewfinder-wrap {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #050507;
+    }
+
+    video#camera-stream,
+    canvas#preview-canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+    }
+
+    /* Mode Sinematik 0.6x Ultrawide */
+    .mode-cinematic-06 .viewfinder-wrap video,
+    .mode-cinematic-06 .viewfinder-wrap canvas {
+      transform: scale(0.84);
+      filter: contrast(1.12) saturate(1.16) brightness(0.98);
+    }
+
+    .cinema-bars {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+
+    .mode-cinematic-06 .cinema-bars {
+      opacity: 1;
+    }
+
+    .cinema-bar-top,
+    .cinema-bar-bottom {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 11%;
+      background: rgba(0, 0, 0, 0.92);
+    }
+
+    .cinema-bar-top { top: 0; }
+    .cinema-bar-bottom { bottom: 0; }
+
+    /* Mode Foto Malam */
+    .mode-night .viewfinder-wrap video,
+    .mode-night .viewfinder-wrap canvas {
+      filter: brightness(1.28) contrast(1.08) saturate(0.92);
+    }
+
+    /* Top Bar */
+    .top-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.65), transparent);
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(20, 22, 28, 0.55);
+      backdrop-filter: blur(14px);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: rgba(255, 45, 70, 0.28);
+      border-color: rgba(255, 45, 70, 0.8);
+      color: #ffd6dc;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+
+    .pill-btn.active .live-dot {
+      background: #ff2d46;
+      box-shadow: 0 0 8px #ff2d46;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* Selector Mode Kamera: Foto | Foto Malam | Sinematik */
+    .mode-switcher {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 10px 12px 6px;
+      background: rgba(8, 9, 12, 0.92);
+    }
+
+    .mode-tab {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: color 0.2s ease, background 0.2s ease;
+    }
+
+    .mode-tab.active {
+      color: #ffcf56;
+      background: rgba(255, 207, 86, 0.14);
+    }
+
+    /* Area Tombol Merah + Liquid Glass di Bawahnya */
+    .capture-zone {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px 24px;
+      background: rgba(8, 9, 12, 0.96);
+    }
+
+    .shutter-row {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+    }
+
+    .gallery-thumb {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .gallery-thumb img,
+    .gallery-thumb video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Tombol Merah Utama */
+    .red-shutter-btn {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.88);
+      background: transparent;
+      padding: 5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease;
+    }
+
+    .red-shutter-btn:active {
+      transform: scale(0.93);
+    }
+
+    .red-shutter-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ff5c6f, var(--red-shutter) 65%, #b80d24);
+      box-shadow: 0 0 22px var(--red-shutter-glow);
+    }
+
+    .zoom-06-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .zoom-06-btn.active {
+      background: #ffcf56;
+      color: #111;
+      border-color: #ffcf56;
+    }
+
+    /* LIQUID GLASS DI BAWAH TOMBOL MERAH */
+    .liquid-glass-dock {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      padding: 12px 16px;
+      border-radius: 24px;
+      overflow: hidden;
+      background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(255, 255, 255, 0.07) 48%,
+        rgba(147, 197, 253, 0.16) 100%
+      );
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.55),
+        inset 0 -1px 2px rgba(255, 255, 255, 0.12),
+        0 14px 32px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(22px) saturate(185%) contrast(1.06);
+      -webkit-backdrop-filter: blur(22px) saturate(185%) contrast(1.06);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Kilau cairan di permukaan Liquid Glass */
+    .liquid-glass-dock::before {
+      content: "";
+      position: absolute;
+      top: -45%;
+      left: -15%;
+      width: 130%;
+      height: 110%;
+      background: radial-gradient(
+        ellipse at 30% 25%,
+        rgba(255, 255, 255, 0.38),
+        rgba(255, 255, 255, 0.04) 60%,
+        transparent 75%
+      );
+      pointer-events: none;
+    }
+
+    .glass-meta {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .glass-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+    }
+
+    .glass-sub {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .glass-chips {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: 6px;
+    }
+
+    .glass-chip {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .glass-chip.active {
+      background: rgba(255, 255, 255, 0.92);
+      color: #0b0d12;
+    }
+
+    /* Toast notifikasi & Modal Hasil */
+    .toast {
+      position: fixed;
+      top: 68px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 40;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(20, 22, 28, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(12px);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #result-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(14px);
+    }
+
+    #result-modal.open {
+      display: flex;
+    }
+
+    .result-box {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 24px;
+      padding: 16px;
+      background: #12141a;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .result-media {
+      width: 100%;
+      max-height: 62vh;
+      border-radius: 16px;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .result-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .result-btn {
+      flex: 1;
+      padding: 11px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .result-btn.primary {
+      background: var(--red-shutter);
+      border-color: var(--red-shutter);
+    }
+
+    .flash-overlay {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+
+    .flash-overlay.active {
+      opacity: 0.75;
+    }
+  </style>
 </head>
-<body style="margin:0;padding:0;background-color:#ffffff;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif;">
-    Redirecting...
+<body>
+
+  <!-- LAYAR TENTANG CLARICAM SAAT MASUK -->
+  <section id="about-splash" aria-label="Tentang ClariCam">
+    <div class="about-card">
+      <div class="brand-badge">
+        <span class="brand-dot"></span>
+        <span>Tentang ClariCam</span>
+      </div>
+      <h1 class="about-title">ClariCam</h1>
+      <p class="about-desc">
+        ClariCam adalah aplikasi kamera yang dibuat oleh Arkhan
+      </p>
+      <div class="thanks-box">
+        <div class="thanks-label">Special thanks for</div>
+        <div class="thanks-name">Arkhan</div>
+      </div>
+      <button class="enter-btn" id="enter-camera-btn" type="button">
+        Buka ClariCam
+      </button>
+    </div>
+  </section>
+
+  <!-- APLIKASI KAMERA -->
+  <main class="camera-app mode-photo" id="camera-app">
+    <div class="top-bar">
+      <button class="pill-btn active" id="live-toggle-btn" type="button" title="Toggle Foto Live">
+        <span class="live-dot"></span>
+        <span>LIVE</span>
+      </button>
+
+      <div class="top-actions">
+        <button class="pill-btn" id="switch-cam-btn" type="button">Ganti Kamera</button>
+        <button class="pill-btn" id="open-about-btn" type="button">Tentang</button>
+      </div>
+    </div>
+
+    <div class="viewfinder-wrap">
+      <video id="camera-stream" autoplay playsinline muted></video>
+      <canvas id="preview-canvas" style="display:none;"></canvas>
+      <div class="cinema-bars">
+        <div class="cinema-bar-top"></div>
+        <div class="cinema-bar-bottom"></div>
+      </div>
+      <div class="flash-overlay" id="flash-overlay"></div>
+    </div>
+
+    <!-- Pemilih Mode: Foto | Foto Malam | Sinematik -->
+    <div class="mode-switcher" role="tablist" aria-label="Mode Kamera">
+      <button class="mode-tab active" data-mode="photo" type="button">Foto</button>
+      <button class="mode-tab" data-mode="night" type="button">Foto Malam</button>
+      <button class="mode-tab" data-mode="cinematic" type="button">Sinematik</button>
+    </div>
+
+    <!-- Tombol Merah + Liquid Glass di Bawahnya -->
+    <div class="capture-zone">
+      <div class="shutter-row">
+        <button class="gallery-thumb" id="gallery-btn" type="button" title="Hasil Jepretan">
+          <span>Hasil</span>
+        </button>
+
+        <button class="red-shutter-btn" id="shutter-btn" type="button" aria-label="Ambil Foto"></button>
+
+        <button class="zoom-06-btn" id="ultrawide-btn" type="button" title="Sinematik 0.6x Ultrawide">
+          0.6x
+        </button>
+      </div>
+
+      <!-- Panel Liquid Glass tepat di bawah tombol merah -->
+      <div class="liquid-glass-dock" id="liquid-glass-panel">
+        <div class="glass-meta">
+          <span class="glass-title" id="glass-mode-label">LIQUID GLASS • FOTO</span>
+          <span class="glass-sub" id="glass-detail-label">Live Foto Aktif • Lensa Standar</span>
+        </div>
+        <div class="glass-chips">
+          <button class="glass-chip active" data-glass="clear" type="button">Clear</button>
+          <button class="glass-chip" data-glass="cinema" type="button">0.6x</button>
+          <button class="glass-chip" data-glass="night" type="button">Night</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Modal Pratinjau Hasil -->
+  <div id="result-modal">
+    <div class="result-box">
+      <div id="result-media-container"></div>
+      <div class="result-actions">
+        <button class="result-btn primary" id="download-btn" type="button">Simpan</button>
+        <button class="result-btn" id="close-modal-btn" type="button">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const splash = document.getElementById("about-splash");
+    const enterBtn = document.getElementById("enter-camera-btn");
+    const openAboutBtn = document.getElementById("open-about-btn");
+    const cameraApp = document.getElementById("camera-app");
+    const videoEl = document.getElementById("camera-stream");
+    const canvasEl = document.getElementById("preview-canvas");
+    const liveToggleBtn = document.getElementById("live-toggle-btn");
+    const switchCamBtn = document.getElementById("switch-cam-btn");
+    const ultrawideBtn = document.getElementById("ultrawide-btn");
+    const shutterBtn = document.getElementById("shutter-btn");
+    const galleryBtn = document.getElementById("gallery-btn");
+    const flashOverlay = document.getElementById("flash-overlay");
+    const toastEl = document.getElementById("toast");
+    const resultModal = document.getElementById("result-modal");
+    const resultMediaContainer = document.getElementById("result-media-container");
+    const downloadBtn = document.getElementById("download-btn");
+    const closeModalBtn = document.getElementById("close-modal-btn");
+    const modeTabs = document.querySelectorAll(".mode-tab");
+    const glassChips = document.querySelectorAll(".glass-chip");
+    const glassModeLabel = document.getElementById("glass-mode-label");
+    const glassDetailLabel = document.getElementById("glass-detail-label");
+
+    let currentStream = null;
+    let facingMode = "environment";
+    let isLiveEnabled = true;
+    let isUltrawide06 = false;
+    let activeMode = "photo"; // 'photo' | 'night' | 'cinematic'
+    let lastCapture = null; // { url, isVideo, filename }
+
+    // Ring buffer rekaman singkat untuk fitur Foto Live
+    let liveRecorder = null;
+    let liveChunks = [];
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+    }
+
+    function updateLiquidGlassInfo() {
+      const modeNameMap = {
+        photo: "FOTO",
+        night: "FOTO MALAM",
+        cinematic: "SINEMATIK"
+      };
+      glassModeLabel.textContent = `LIQUID GLASS • ${modeNameMap[activeMode]}`;
+      const lensText = isUltrawide06 ? "Sinematik 0.6x Ultrawide" : "Lensa 1.0x";
+      const liveText = isLiveEnabled ? "Foto Live ON" : "Foto Live OFF";
+      glassDetailLabel.textContent = `${liveText} • ${lensText}`;
+    }
+
+    function applyVisualClasses() {
+      cameraApp.classList.remove("mode-photo", "mode-night", "mode-cinematic", "mode-cinematic-06");
+      cameraApp.classList.add(`mode-${activeMode}`);
+      if (isUltrawide06 || activeMode === "cinematic") {
+        cameraApp.classList.add("mode-cinematic-06");
+      }
+      ultrawideBtn.classList.toggle("active", isUltrawide06 || activeMode === "cinematic");
+      updateLiquidGlassInfo();
+    }
+
+    async function applyUltrawideHardwareIfSupported(track) {
+      if (!track) return;
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (caps.zoom) {
+        const targetZoom = isUltrawide06
+          ? Math.max(caps.zoom.min, Math.min(caps.zoom.max, 0.6))
+          : Math.max(caps.zoom.min, Math.min(caps.zoom.max, 1.0));
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: targetZoom }] });
+        } catch (_) {
+          // Fallback ke efek framing 0.6x pada viewfinder jika zoom hardware tidak didukung
+        }
+      }
+    }
+
+    function setupLiveBuffer(stream) {
+      if (liveRecorder && liveRecorder.state !== "inactive") {
+        try { liveRecorder.stop(); } catch (_) {}
+      }
+      liveChunks = [];
+      if (!window.MediaRecorder) return;
+
+      const mimeTypes = ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
+      const supported = mimeTypes.find((t) => MediaRecorder.isTypeSupported(t));
+      if (!supported) return;
+
+      try {
+        liveRecorder = new MediaRecorder(stream, { mimeType: supported });
+        liveRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            liveChunks.push(e.data);
+            if (liveChunks.length > 6) {
+              liveChunks.shift();
+            }
+          }
+        };
+        liveRecorder.start(450);
+      } catch (_) {}
+    }
+
+    async function startCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach((t) => t.stop());
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        currentStream = stream;
+        videoEl.srcObject = stream;
+        const track = stream.getVideoTracks()[0];
+        await applyUltrawideHardwareIfSupported(track);
+        setupLiveBuffer(stream);
+      } catch (err) {
+        // Fallback mode simulasi canvas jika kamera belum diizinkan / tidak tersedia
+        startFallbackPreview();
+        showToast("Mode pratinjau lokal aktif (izin kamera tidak tersedia)");
+      }
+    }
+
+    let fallbackTimer = null;
+    function startFallbackPreview() {
+      canvasEl.style.display = "block";
+      videoEl.style.display = "none";
+      const ctx = canvasEl.getContext("2d");
+      let tick = 0;
+      clearInterval(fallbackTimer);
+      fallbackTimer = setInterval(() => {
+        canvasEl.width = canvasEl.clientWidth || 720;
+        canvasEl.height = canvasEl.clientHeight || 1280;
+        tick += 0.03;
+        const grad = ctx.createLinearGradient(0, 0, canvasEl.width, canvasEl.height);
+        grad.addColorStop(0, "#171c2b");
+        grad.addColorStop(0.5 + 0.2 * Math.sin(tick), "#2b192e");
+        grad.addColorStop(1, "#0d131a");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+
+        ctx.fillStyle = "rgba(255,255,255,0.75)";
+        ctx.font = "600 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          `ClariCam • ${activeMode.toUpperCase()} ${isUltrawide06 ? "0.6x" : "1.0x"}`,
+          canvasEl.width / 2,
+          canvasEl.height / 2
+        );
+      }, 60);
+    }
+
+    function capturePhoto() {
+      flashOverlay.classList.add("active");
+      setTimeout(() => flashOverlay.classList.remove("active"), 180);
+
+      const sourceVisible = videoEl.style.display !== "none" && videoEl.videoWidth > 0;
+      const w = sourceVisible ? videoEl.videoWidth : (canvasEl.width || 1080);
+      const h = sourceVisible ? videoEl.videoHeight : (canvasEl.height || 1440);
+
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = w;
+      outCanvas.height = h;
+      const ctx = outCanvas.getContext("2d");
+
+      if (activeMode === "night") {
+        ctx.filter = "brightness(1.28) contrast(1.08) saturate(0.92)";
+      } else if (activeMode === "cinematic" || isUltrawide06) {
+        ctx.filter = "contrast(1.12) saturate(1.16)";
+      }
+
+      if (sourceVisible) {
+        ctx.drawImage(videoEl, 0, 0, w, h);
+      } else {
+        ctx.drawImage(canvasEl, 0, 0, w, h);
+      }
+
+      if (activeMode === "cinematic" || isUltrawide06) {
+        const barH = Math.round(h * 0.11);
+        ctx.filter = "none";
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, w, barH);
+        ctx.fillRect(0, h - barH, w, barH);
+      }
+
+      const dataUrl = outCanvas.toDataURL("image/jpeg", 0.92);
+      lastCapture = {
+        url: dataUrl,
+        isVideo: false,
+        filename: `claricam_${activeMode}_${Date.now()}.jpg`
+      };
+
+      galleryBtn.innerHTML = `<img src="${dataUrl}" alt="Hasil Foto" />`;
+
+      if (isLiveEnabled && liveChunks.length > 0) {
+        const blob = new Blob(liveChunks, { type: liveChunks[0].type || "video/webm" });
+        const liveUrl = URL.createObjectURL(blob);
+        lastCapture = {
+          url: liveUrl,
+          isVideo: true,
+          filename: `claricam_live_${Date.now()}.webm`
+        };
+        galleryBtn.innerHTML = `<video src="${liveUrl}" muted autoplay loop playsinline></video>`;
+        showToast("Foto Live tersimpan!");
+      } else {
+        showToast("Foto berhasil diambil");
+      }
+    }
+
+    function openResultModal() {
+      if (!lastCapture) {
+        showToast("Belum ada hasil foto");
+        return;
+      }
+      resultMediaContainer.innerHTML = lastCapture.isVideo
+        ? `<video class="result-media" src="${lastCapture.url}" controls autoplay loop playsinline></video>`
+        : `<img class="result-media" src="${lastCapture.url}" alt="Pratinjau ClariCam" />`;
+      resultModal.classList.add("open");
+    }
+
+    enterBtn.addEventListener("click", () => {
+      splash.classList.add("hidden");
+      startCamera();
+    });
+
+    openAboutBtn.addEventListener("click", () => {
+      splash.classList.remove("hidden");
+    });
+
+    liveToggleBtn.addEventListener("click", () => {
+      isLiveEnabled = !isLiveEnabled;
+      liveToggleBtn.classList.toggle("active", isLiveEnabled);
+      updateLiquidGlassInfo();
+      showToast(isLiveEnabled ? "Foto Live aktif" : "Foto Live nonaktif");
+    });
+
+    switchCamBtn.addEventListener("click", () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      startCamera();
+    });
+
+    ultrawideBtn.addEventListener("click", async () => {
+      isUltrawide06 = !isUltrawide06;
+      if (isUltrawide06 && activeMode !== "cinematic") {
+        activeMode = "cinematic";
+        modeTabs.forEach((t) => t.classList.toggle("active", t.dataset.mode === "cinematic"));
+      }
+      applyVisualClasses();
+      const track = currentStream && currentStream.getVideoTracks()[0];
+      await applyUltrawideHardwareIfSupported(track);
+      showToast(isUltrawide06 ? "Mode Sinematik 0.6x Ultrawide" : "Kembali ke 1.0x");
+    });
+
+    modeTabs.forEach((tab) => {
+      tab.addEventListener("click", async () => {
+        activeMode = tab.dataset.mode;
+        modeTabs.forEach((t) => t.classList.toggle("active", t === tab));
+        if (activeMode === "cinematic") {
+          isUltrawide06 = true;
+        }
+        applyVisualClasses();
+        const track = currentStream && currentStream.getVideoTracks()[0];
+        await applyUltrawideHardwareIfSupported(track);
+      });
+    });
+
+    glassChips.forEach((chip) => {
+      chip.addEventListener("click", async () => {
+        glassChips.forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        const preset = chip.dataset.glass;
+        if (preset === "cinema") {
+          activeMode = "cinematic";
+          isUltrawide06 = true;
+        } else if (preset === "night") {
+          activeMode = "night";
+          isUltrawide06 = false;
+        } else {
+          activeMode = "photo";
+          isUltrawide06 = false;
+        }
+        modeTabs.forEach((t) => t.classList.toggle("active", t.dataset.mode === activeMode));
+        applyVisualClasses();
+        const track = currentStream && currentStream.getVideoTracks()[0];
+        await applyUltrawideHardwareIfSupported(track);
+      });
+    });
+
+    shutterBtn.addEventListener("click", capturePhoto);
+    galleryBtn.addEventListener("click", openResultModal);
+
+    closeModalBtn.addEventListener("click", () => {
+      resultModal.classList.remove("open");
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      if (!lastCapture) return;
+      const a = document.createElement("a");
+      a.href = lastCapture.url;
+      a.download = lastCapture.filename;
+      a.click();
+    });
+
+    applyVisualClasses();
+  </script>
 </body>
 </html>
